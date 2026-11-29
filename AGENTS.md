@@ -107,7 +107,13 @@ and the publishable/service keys; all of them are supplied by compose.
   app never states a dose, brand, prescription choice or substitution. Run
   `medications.test.ts` after touching the reference or the factor checks.
 - Assistant knowledge is versioned in `src/data/health-sources.ts`
-  (`KNOWLEDGE_BASE`) and is never written by a model response.
+  (`KNOWLEDGE_BASE`). A model answer is optional and off by default: it requires
+  `LIFELINE_AI_ENABLED=1` plus a complete server-only provider configuration
+  (`docs/ai-assistant.md`). Without it the assistant answers from the curated
+  library. When enabled, output passes an emergency-first prompt and a
+  conservative diagnosis/dose filter; a rejected or failed answer falls back to
+  the library. No provider is configured in this workspace, so generative
+  answers are not tested here.
 - Translation provider: `TRANSLATE_API_URL` (+ optional `TRANSLATE_API_KEY`)
   configures a LibreTranslate-compatible service; without it
   `translationConfigured()` is false and `/translate` shows the explicit
@@ -529,3 +535,61 @@ and the publishable/service keys; all of them are supplied by compose.
   permission grant/deny on iOS and Android, background suspension behaviour and
   the countdown â†’ automatic escalation path were not exercised on hardware. The
   thresholds are conservative starting values, not calibrated on a device.
+
+## Dual-mode shell and on-device SOS (`/`, `/learn`, `/emergency`, `/settings`)
+
+- The app has two separate experiences and they do not share a dashboard or a
+  navigation bar. `src/components/Nav.tsx` decides the mode from the route with
+  `modeForPath()` and sets `data-mode` on `<html>`; `/` is a mode chooser with no
+  nav. Learning routes: `/learn`, `/guide`, `/assistant`, `/practice`,
+  `/account`, `/terms`, `/preparedness`, `/translate`, `/schedule`. Emergency
+  routes: `/emergency`, `/monitor`, `/contacts`, `/alerts`, `/settings`. Add a
+  prefix to `EMERGENCY_PREFIXES` for a new emergency route; everything else is
+  learning.
+- `src/styles/lifeline.css` is the scoped design system (`.ll-learn` gold/black,
+  `.ll-em` black/red). It is imported once from `src/styles.css`. The learning
+  screens follow `draft UI lifeline.pdf`; the emergency screens are deliberately
+  plain and high-contrast. Do not re-introduce decorative motion or illustrations
+  into emergency mode.
+- The Lifeline mark is `public/brand/lifeline-mark.png`, cropped unmodified from
+  the supplied reference PDF because the repository had no vector asset. Never
+  redraw, recolour or generate a replacement. `learn-hero/assistant/guide.png`
+  are also PDF crops; no generated artwork is used.
+- `src/lib/emergencySession.ts` is the pure SOS logic (deadline countdown,
+  clamped 5–60 s with a 15 s default, call candidates, escalation, readiness,
+  honest descriptions). It must stay browser-free and unit tested
+  (`emergencySession.test.ts`). The screen (`SosSessionScreen.tsx`) owns the
+  clock, siren, location and native bridge; `PressHoldSos.tsx` requires a 1.6 s
+  hold for both pointer and keyboard, and a tap does nothing.
+- SOS state is `store.sos`, deliberately separate from `alarm`. `startSos` also
+  raises the existing `sos` alarm so `AlertRecorder` can create a server
+  incident through the opted-in alert rules; a demo/test session is stored as a
+  test incident. `AlarmOverlay` is suppressed while `sos` exists, so there is
+  never a second emergency screen.
+- A call is only "connected" when a native phone-state callback says so. An
+  `ACTION_CALL` acceptance is "dialling". A browser cannot dial silently: it
+  gets a typed failure and a large manual dial button, and the copy must say so.
+  Automatic calls require BOTH `autoCallConsent` and `autoCallEnabled`; turning
+  consent off also turns automatic calling off. Public emergency numbers are
+  never dialled automatically.
+- `src/lib/native.ts` is the only bridge to the Android plugin and must keep its
+  conservative web fallbacks (`native: false`, `directCall: false`,
+  `backgroundService: false`). The Android source is in `android/` with
+  `LifelineNativePlugin.java` and `EmergencySessionService.java`; it is
+  source-complete but was NOT compiled here (no JDK/Gradle/SDK) and no APK was
+  produced. See `docs/android-native.md` for the build path and the limits no
+  code can remove (force-stop, reboot, Doze, no signal, locked device). Never
+  claim the app can survive those.
+- Settings: countdown, alarm sound, vibration, primary contact, automatic-calling
+  consent/enable, escalation delay and `emergencyTestMode` live in
+  `src/lib/settings.ts` and persist under `lifeline:settings:v1`. Test mode must
+  never place a call on either platform; the native service returns `simulated`
+  before `ACTION_CALL`.
+- Verified: `tsc --noEmit`, `npm test` (181 tests / 20 files), `npm run build`,
+  the routes above at 390 px and 1265 px with no document overflow or console
+  errors, and a real pointer + keyboard press-and-hold SOS: countdown ticks,
+  silence does not cancel, cancel says no call was placed, and `AlarmOverlay`
+  stays suppressed while the SOS screen is open. NOT verified: any Android build
+  or device, real calls, ringing/connected detection, escalation timing,
+  background or locked-screen behaviour, audio output, signed-in flows. See
+  `docs/testing-report.md`; do not upgrade those rows without a device.
