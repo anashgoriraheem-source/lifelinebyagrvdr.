@@ -1,0 +1,20 @@
+{
+  "appId": "com.lifeline.safety",
+  "appName": "Lifeline",
+  "webDir": ".output/public",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "backgroundColor": "#050505",
+      "showSpinner": false
+    }
+  }
+}
